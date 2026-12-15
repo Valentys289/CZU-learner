@@ -31,6 +31,18 @@ import {
   type ChecklistResponse,
   type NotionBlock,
 } from "../lib/checklist";
+import {
+  ANSWER_RECURSE,
+  answerStart,
+  checkEdit,
+  isEmptyEdit,
+  newBlock,
+  parseAnswerEdit,
+  toAnswerBlock,
+  toRichText,
+  type AnswerBlock,
+  type AnswerResponse,
+} from "../lib/answer";
 
 const NOTION_API = "https://api.notion.com/v1";
 const DATA_SOURCE_VERSION = "2025-09-03";
@@ -71,7 +83,7 @@ export class NotionError extends Error {
   }
 }
 
-async function notionRequest<T>(token: string, version: string, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<T> {
+async function notionRequest<T>(token: string, version: string, method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${NOTION_API}${path}`, {
     method,
     headers: {
@@ -568,4 +580,75 @@ export async function setChecklistItem(token: string, pageId: string, blockId: s
   if (!item) throw new NotionError("Položka nepatří do checklistu Fáze tohoto tématu", 404);
   const updated = await notionRequest<NotionBlock>(token, LEGACY_VERSION, "PATCH", `/blocks/${item.blockId}`, checklistPatch(checked));
   return { blockId: item.blockId, checked: toChecklistBlock(updated).checked ?? checked };
+}
+
+/** All children of one block (paginated), counting reads against `budget`. */
+async function listChildren(token: string, id: string, budget: { reads: number }): Promise<NotionBlock[]> {
+  const out: NotionBlock[] = [];
+  let cursor: string | null = null;
+  do {
+    if (++budget.reads > MAX_BLOCK_READS) return out;
+    const query: string = `page_size=100${cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const res: BlockChildren = await notionRequest<BlockChildren>(token, LEGACY_VERSION, "GET", `/blocks/${id}/children?${query}`);
+    out.push(...res.results.filter((b) => !b.archived && !b.in_trash));
+    cursor = res.has_more ? res.next_cursor : null;
+  } while (cursor);
+  return out;
+}
+
+/** The answer blocks of a page (already checked to be a topic), children included. */
+async function readAnswerBlocks(token: string, pageId: string): Promise<AnswerResponse> {
+  const budget = { reads: 0 };
+  const top = await listChildren(token, pageId, budget);
+  const { start, anchorId } = answerStart(top.map((b) => toAnswerBlock(b, null, 0)));
+  const blocks: AnswerBlock[] = [];
+  async function add(list: NotionBlock[], parentId: string | null, depth: number) {
+    for (const block of list) {
+      blocks.push(toAnswerBlock(block, parentId, depth));
+      if (block.has_children && depth < 2 && ANSWER_RECURSE.has(block.type)) {
+        await add(await listChildren(token, block.id, budget), block.id, depth + 1);
+      }
+    }
+  }
+  await add(top.slice(start), null, 0);
+  return { blocks, anchorId };
+}
+
+/** Odpověď: the text under the Fáze toggle of one topic page (only pages in the 6 Témata databases). */
+export async function fetchAnswer(token: string, pageId: string): Promise<AnswerResponse> {
+  await readTopicPage(token, pageId);
+  return readAnswerBlocks(token, pageId);
+}
+
+/**
+ * Save an edit of the answer. Every touched block must be an editable block of this
+ * page's answer whose text still matches what the sheet started from, so a change
+ * made in Notion meanwhile is never overwritten. Inserts go first (their anchors
+ * still exist), then text updates, then deletes. Returns the answer as saved.
+ */
+export async function saveAnswer(token: string, pageId: string, body: unknown): Promise<AnswerResponse> {
+  const edit = parseAnswerEdit(body);
+  if (!edit) throw new NotionError("Neplatná úprava odpovědi", 400);
+  await readTopicPage(token, pageId);
+  const current = await readAnswerBlocks(token, pageId);
+  if (isEmptyEdit(edit)) return current;
+  const problem = checkEdit(edit, current.blocks);
+  if (problem) throw new NotionError(problem.message, problem.status);
+
+  for (const group of edit.inserts) {
+    const parent = group.parentId ?? pageId;
+    const after = group.afterId ?? (group.parentId === null ? current.anchorId : null);
+    await notionRequest(token, LEGACY_VERSION, "PATCH", `/blocks/${parent}/children`, {
+      children: group.blocks.map((b) => newBlock(b.type, b.text)),
+      ...(after ? { after } : {}),
+    });
+  }
+  for (const u of edit.updates) {
+    const block = current.blocks.find((b) => b.id.replace(/-/g, "") === u.id.replace(/-/g, ""))!;
+    await notionRequest(token, LEGACY_VERSION, "PATCH", `/blocks/${block.id}`, { [block.type]: { rich_text: toRichText(u.text) } });
+  }
+  for (const d of edit.deletes) {
+    await notionRequest(token, LEGACY_VERSION, "DELETE", `/blocks/${d.id}`);
+  }
+  return readAnswerBlocks(token, pageId);
 }

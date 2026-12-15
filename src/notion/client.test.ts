@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchAllTopics,
+  fetchAnswer,
   fetchChecklist,
   fetchMilniky,
   fetchSessions,
@@ -9,6 +10,7 @@ import {
   pageToMilnikyRow,
   pageToSession,
   pageToTopic,
+  saveAnswer,
   setChecklistItem,
   undoSession,
   undoTopic,
@@ -695,5 +697,69 @@ describe("checklist in the page body (Fáze 7 B)", () => {
   it("passes a Notion refusal on (the UI reverts the tick)", async () => {
     vi.stubGlobal("fetch", notion(403));
     await expect(setChecklistItem("tok", "abc", "flash", { checked: true })).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("answer under the Fáze toggle (Odpověď)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const inChemie = { ...page, parent: { type: "database_id", database_id: chemie.databaseId.replace(/-/g, "") } };
+  const P = "aaaaaaaa-0000-0000-0000-000000000001";
+  const B1 = "bbbbbbbb-0000-0000-0000-000000000001";
+  const B2 = "bbbbbbbb-0000-0000-0000-000000000002";
+  const text = (t: string) => ({ rich_text: [{ plain_text: t }] });
+  const top = [
+    { object: "block", id: "faze", type: "heading_2", has_children: true, heading_2: { ...text("Fáze"), is_toggleable: true } },
+    { object: "block", id: "odp", type: "heading_2", heading_2: text("Odpověď") },
+    { object: "block", id: B1, type: "paragraph", paragraph: text("Open source je…") },
+    { object: "block", id: B2, type: "bulleted_list_item", has_children: true, bulleted_list_item: text("Linux") },
+  ];
+
+  function notion() {
+    return vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith(`/pages/${P}`)) return json(inChemie);
+      if (init?.method === "PATCH" || init?.method === "DELETE") return json({});
+      if (url.includes(`/blocks/${P}/children`)) return json({ results: top, has_more: false, next_cursor: null });
+      if (url.includes(`/blocks/${B2}/children`)) {
+        return json({ results: [{ object: "block", id: "sub", type: "bulleted_list_item", bulleted_list_item: text("server") }], has_more: false, next_cursor: null });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+  }
+
+  it("reads only the blocks after Odpověď (never the Fáze toggle), with list children", async () => {
+    const fetchMock = notion();
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await fetchAnswer("tok", P);
+    expect(res.anchorId).toBe("odp");
+    expect(res.blocks.map((b) => [b.id, b.depth, b.text])).toEqual([
+      [B1, 0, "Open source je…"],
+      [B2, 0, "Linux"],
+      ["sub", 1, "server"],
+    ]);
+    expect(fetchMock.mock.calls.some(([url]) => url.includes("/blocks/faze/"))).toBe(false);
+  });
+
+  it("writes inserts, updates, deletes; refuses text changed in Notion", async () => {
+    const fetchMock = notion();
+    vi.stubGlobal("fetch", fetchMock);
+    await saveAnswer("tok", P, {
+      updates: [{ id: B1, text: "Nový text", base: "Open source je…" }],
+      deletes: [],
+      inserts: [{ parentId: null, afterId: null, blocks: [{ type: "paragraph", text: "Úvod" }] }],
+    });
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH").map(([url, init]) => [url, JSON.parse(init!.body as string)]);
+    expect(writes).toEqual([
+      [
+        `https://api.notion.com/v1/blocks/${P}/children`,
+        { children: [{ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: "Úvod" } }] } }], after: "odp" },
+      ],
+      [`https://api.notion.com/v1/blocks/${B1}`, { paragraph: { rich_text: [{ type: "text", text: { content: "Nový text" } }] } }],
+    ]);
+
+    fetchMock.mockClear();
+    await expect(saveAnswer("tok", P, { updates: [{ id: B1, text: "x", base: "jiný" }] })).rejects.toMatchObject({ status: 409 });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH" || init?.method === "DELETE")).toBe(false);
   });
 });

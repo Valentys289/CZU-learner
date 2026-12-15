@@ -18,6 +18,7 @@ import { TopicActionsContext, type TopicActions } from "./components/TopicAction
 import { TokenSetup } from "./components/TokenSetup";
 import { SessionSheet } from "./components/SessionSheet";
 import { ChecklistSheet } from "./components/ChecklistSheet";
+import { AnswerSheet } from "./components/AnswerSheet";
 import { BlockRunner } from "./components/BlockRunner";
 import { METHOD_LABEL, toPageId, type LastSession, type RetrievalMethod, type SessionWriteInput } from "./lib/sessions";
 import { desktop } from "./desktop";
@@ -59,6 +60,7 @@ export function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [checklistId, setChecklistId] = useState<string | null>(null);
+  const [answerId, setAnswerId] = useState<string | null>(null);
   const [block, setBlock] = useState<Block | null>(null);
   const bridge = desktop();
   const stateRef = useRef(state);
@@ -280,6 +282,7 @@ export function App() {
       run: (t, a) => void run(t, a),
       openSession: (t, method) => setSheet({ topicId: t.id, method }),
       openChecklist: (t) => setChecklistId(t.id),
+      openAnswer: (t) => setAnswerId(t.id),
       startBlock: (title, list) => list.length > 0 && setBlock({ title, ids: list.map((t) => t.id) }),
       pending,
       lastSession: (id) => lastMap?.[toPageId(id)],
@@ -300,6 +303,8 @@ export function App() {
   );
   const checklistTopic = checklistId && state.status === "ready" ? state.data.topics.find((t) => t.id === checklistId) : undefined;
   const closeChecklist = useCallback(() => setChecklistId(null), []);
+  const answerTopic = answerId && state.status === "ready" ? state.data.topics.find((t) => t.id === answerId) : undefined;
+  const closeAnswer = useCallback(() => setAnswerId(null), []);
   const closeBlock = useCallback(() => setBlock(null), []);
   const checklistError = useCallback((message: string) => setToast({ kind: "error", message }), []);
 
@@ -447,6 +452,8 @@ export function App() {
       {checklistTopic && (
         <ChecklistSheet key={checklistTopic.id} topic={checklistTopic} onClose={closeChecklist} onError={checklistError} />
       )}
+
+      {answerTopic && <AnswerSheet key={answerTopic.id} topic={answerTopic} onClose={closeAnswer} />}
 
       <nav className="tabs" aria-label="Sekce">
         <TabButton active={tab === "dnes"} onClick={() => setTab("dnes")}>
