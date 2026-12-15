@@ -2,10 +2,12 @@ import type { Plugin } from "vite";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   fetchAllTopics,
+  fetchAnswer,
   fetchChecklist,
   fetchSessions,
   logSession,
   planTopic,
+  saveAnswer,
   NotionError,
   setChecklistItem,
   undoSession,
@@ -16,7 +18,7 @@ import { parseWriteProps, type TopicAction } from "../lib/hotovo";
 import { DEFAULT_TIME_ZONE, MILNIKY, TRENINKY } from "../notion/config";
 
 export const API_PREFIX = "/api/topics";
-const MAX_BODY = 16 * 1024;
+const MAX_BODY = 256 * 1024;
 
 /** Error code the UI uses to offer the token form (desktop app). */
 export const NO_TOKEN = "no-token";
@@ -56,6 +58,8 @@ function readJson(req: IncomingMessage): Promise<unknown> {
  *   POST /api/topics/{pageId}/undo        { previous?, written?, sessionId? }: revert the last write
  *   GET  /api/topics/{pageId}/checklist   Fáze 7 B: to_do items under the Fáze sections of the page body
  *   POST /api/topics/{pageId}/checklist/{blockId}  { checked }: tick / untick one of them
+ *   GET  /api/topics/{pageId}/answer      Odpověď: the text under the Fáze toggle
+ *   POST /api/topics/{pageId}/answer      { updates, deletes, inserts }: edit it (checked against Notion's current text)
  *
  * `subpath` is the part after /api/topics.
  */
@@ -78,15 +82,18 @@ export function createApiHandler(
     const history = /^\/([0-9a-fA-F-]{32,36})\/sessions$/.exec(path);
     const checklist = /^\/([0-9a-fA-F-]{32,36})\/checklist$/.exec(path);
     const tick = /^\/([0-9a-fA-F-]{32,36})\/checklist\/([0-9a-fA-F-]{32,36})$/.exec(path);
+    const answer = /^\/([0-9a-fA-F-]{32,36})\/answer$/.exec(path);
     const isRead = path === "/" || path === "";
 
-    if (!((isRead || history || checklist) && req.method === "GET") && !((write || tick) && req.method === "POST")) {
-      return send(res, isRead || write || history || checklist || tick ? 405 : 404, { error: "Neplatný požadavek" });
+    if (!((isRead || history || checklist || answer) && req.method === "GET") && !((write || tick || answer) && req.method === "POST")) {
+      return send(res, isRead || write || history || checklist || tick || answer ? 405 : 404, { error: "Neplatný požadavek" });
     }
     const token = getToken();
     if (!token) return send(res, 500, { error: "Chybí NOTION_TOKEN", code: NO_TOKEN });
 
     try {
+      if (answer && req.method === "GET") return send(res, 200, await fetchAnswer(token, answer[1]));
+      if (answer) return send(res, 200, await saveAnswer(token, answer[1], await readJson(req)));
       if (checklist) return send(res, 200, await fetchChecklist(token, checklist[1]));
       if (tick) return send(res, 200, await setChecklistItem(token, tick[1], tick[2], await readJson(req)));
       if (history) {
@@ -120,7 +127,7 @@ export function createApiHandler(
       send(res, 200, await fetchAllTopics(token, timeZone, milnikyDatabaseId, treninkyDatabaseId));
     } catch (err) {
       send(res, err instanceof NotionError && err.status < 500 ? err.status : 502, {
-        error: errorMessage(err, Boolean(write || tick), write?.[2] === "session"),
+        error: errorMessage(err, Boolean(write || tick || (answer && req.method === "POST")), write?.[2] === "session"),
         ...(err instanceof NotionError && err.status === 401 ? { code: BAD_TOKEN } : {}),
       });
     }

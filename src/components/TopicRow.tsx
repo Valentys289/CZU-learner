@@ -23,37 +23,50 @@ export function TopicRow({ topic, today, showBadge = true }: { topic: Topic; tod
   // Fáze 9 B: an úkol never gets Trénink, Fáze or a Termín, wherever it is listed.
   if (isTask(topic)) return <TaskRow task={topic} today={today} showBadge={showBadge} />;
 
+  const content = (
+    <>
+      {showBadge && <SubjectBadge code={topic.subject} />}
+      <span className="topic-main">
+        <span className="topic-title">{topic.title}</span>
+        <span className="topic-meta">
+          {topic.termin && (
+            <span className="topic-termin">
+              {formatDate(topic.termin, today)} · {relativeLabel(topic.termin, today)}
+            </span>
+          )}
+          {!topic.termin && topic.deadline && <span>Deadline {formatDate(topic.deadline, today)}</span>}
+          {encState === "overdue" && (
+            <span className="flag flag-inline">Po termínu ({pluralDny(encodingOverdueDays(topic, today))})</span>
+          )}
+          {encState === "today" && <span className="flag flag-inline flag-warn">Dnes</span>}
+          <span className="chip">{topic.hotovo ?? "Neučeno"}</span>
+          {topic.stav && <span className="chip chip-stav">{topic.stav}</span>}
+          {last?.score != null && (
+            <span
+              className={`chip chip-score chip-score-${last.score}`}
+              title={`Poslední trénink${last.date ? ` ${formatDate(last.date, today)}` : ""}${last.method ? `, ${METHOD_LABEL[last.method]}` : ""}`}
+            >
+              Skóre {last.score}
+            </span>
+          )}
+        </span>
+      </span>
+      {topic.dueState === "overdue" && !actions && <span className="flag">Po termínu</span>}
+    </>
+  );
+
   return (
     <li className={`topic${overdue ? " topic-overdue" : ""}`}>
-      <a href={topic.url} target="_blank" rel="noreferrer" className="topic-link">
-        {showBadge && <SubjectBadge code={topic.subject} />}
-        <span className="topic-main">
-          <span className="topic-title">{topic.title}</span>
-          <span className="topic-meta">
-            {topic.termin && (
-              <span className="topic-termin">
-                {formatDate(topic.termin, today)} · {relativeLabel(topic.termin, today)}
-              </span>
-            )}
-            {!topic.termin && topic.deadline && <span>Deadline {formatDate(topic.deadline, today)}</span>}
-            {encState === "overdue" && (
-              <span className="flag flag-inline">Po termínu ({pluralDny(encodingOverdueDays(topic, today))})</span>
-            )}
-            {encState === "today" && <span className="flag flag-inline flag-warn">Dnes</span>}
-            <span className="chip">{topic.hotovo ?? "Neučeno"}</span>
-            {topic.stav && <span className="chip chip-stav">{topic.stav}</span>}
-            {last?.score != null && (
-              <span
-                className={`chip chip-score chip-score-${last.score}`}
-                title={`Poslední trénink${last.date ? ` ${formatDate(last.date, today)}` : ""}${last.method ? `, ${METHOD_LABEL[last.method]}` : ""}`}
-              >
-                Skóre {last.score}
-              </span>
-            )}
-          </span>
-        </span>
-        {topic.dueState === "overdue" && !actions && <span className="flag">Po termínu</span>}
-      </a>
+      {actions ? (
+        // Odpověď: a tap opens the answer from the Notion page right here; the sheet links to Notion.
+        <button type="button" className="topic-link topic-open" title="Zobrazit odpověď" onClick={() => actions.openAnswer(topic)}>
+          {content}
+        </button>
+      ) : (
+        <a href={topic.url} target="_blank" rel="noreferrer" className="topic-link">
+          {content}
+        </a>
+      )}
       {actions && (
         <button
           type="button"

@@ -790,3 +790,34 @@ label.settings-row { justify-content: flex-start; cursor: pointer; }
 .dump { display: flex; flex-direction: column; gap: 6px; }
 .dump-input { resize: vertical; min-height: 160px; line-height: 1.45; }
 .dump-count { align-self: flex-end; }
+
+/* Odpověď: the answer from the topic page, read and edited in the app */
+button.topic-open { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.sheet-answer { max-width: 720px; }
+.answer { display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.answer-block { display: flex; align-items: flex-start; gap: 8px; }
+.answer-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answer-mark { flex-shrink: 0; min-width: 1.1em; color: var(--muted); line-height: 1.5; }
+.answer-heading { font-weight: 700; font-size: 1.05rem; margin-top: 6px; }
+.answer-quote { box-shadow: inset 3px 0 0 var(--muted); padding-left: 10px; }
+.answer-callout { background: var(--surface); border-radius: 8px; padding: 6px 10px; }
+.answer code { font-size: 0.9em; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.answer a { color: var(--accent); }
+.answer-input {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
+  line-height: 1.5;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.answer-input:focus { outline: none; border-color: var(--accent); }
+.answer-heading .answer-input { font-weight: 700; }
+.answer-add { align-self: flex-start; }
+.answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.answer-actions .sheet-primary, .answer-actions .sheet-secondary { flex: 0 0 auto; padding-left: 20px; padding-right: 20px; }
