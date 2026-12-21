@@ -11,6 +11,7 @@ import {
   type DraftBlock,
   type RichSpan,
 } from "../lib/answer";
+import { canFinishTopic } from "../lib/hotovo";
 import { SubjectBadge } from "./SubjectBadge";
 
 type Load = { status: "loading" } | { status: "ready"; data: AnswerResponse } | { status: "error"; message: string };
@@ -92,7 +93,8 @@ let newKey = 0;
  * line block, Backspace on an empty one removes it. Saving checks each changed
  * block against Notion's current text, so nothing changed elsewhere is overwritten.
  */
-export function AnswerSheet({ topic, onClose }: { topic: Topic; onClose: () => void }) {
+/** `onFinish`: Ukončit téma (test is over); the sheet closes and the app shows Zpět for 5 s. */
+export function AnswerSheet({ topic, onClose, onFinish }: { topic: Topic; onClose: () => void; onFinish?: () => void }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [draft, setDraft] = useState<DraftBlock[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -270,6 +272,15 @@ export function AnswerSheet({ topic, onClose }: { topic: Topic; onClose: () => v
               </a>
             </div>
           </>
+        )}
+
+        {!editing && onFinish && canFinishTopic(topic) && (
+          <div className="answer-finish">
+            <button type="button" className="sheet-secondary" onClick={onFinish}>
+              Ukončit téma
+            </button>
+            <span className="sheet-hint">Test mám za sebou, už ho nebudu opakovat.</span>
+          </div>
         )}
 
         {editing && (

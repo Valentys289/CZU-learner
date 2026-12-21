@@ -393,6 +393,8 @@ export async function updateTopic(
     throw new NotionError(
       action === "ukol"
         ? "Úkol už je hotový nebo v Notionu není Typ Úkol, obnov seznam"
+        : action === "ukoncit"
+          ? "Téma už je ukončené nebo je to úkol, obnov seznam"
         : isTask(before)
           ? "Tohle je úkol, ne téma k učení, obnov seznam"
           : "Tohle téma už nejde posunout, obnov seznam",

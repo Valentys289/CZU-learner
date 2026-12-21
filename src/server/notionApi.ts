@@ -52,6 +52,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
  *   POST /api/topics/{pageId}/hotovo      Fáze 2 write
  *   POST /api/topics/{pageId}/nauceno     Fáze 2 write
  *   POST /api/topics/{pageId}/ukol        Fáze 9 B: úkol Hotovo (Hotovo = měsíc + Stav = Stable)
+ *   POST /api/topics/{pageId}/ukoncit     Ukončit téma: same write on a Téma (test is over)
  *   POST /api/topics/{pageId}/session     Fáze 6 + 10: { method, score, date?, gap, note? } → Tréninky row (+ Hotovo)
  *   GET  /api/topics/{pageId}/sessions    Fáze 6: last 10 Tréninky rows of the topic
  *   POST /api/topics/{pageId}/plan        Fáze 12: { termin } → next retrieval on that day (Poslední / Naučeno)
@@ -78,7 +79,7 @@ export function createApiHandler(
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
     const path = subpath.split("?")[0];
-    const write = /^\/([0-9a-fA-F-]{32,36})\/(hotovo|nauceno|ukol|undo|session|plan)$/.exec(path);
+    const write = /^\/([0-9a-fA-F-]{32,36})\/(hotovo|nauceno|ukol|ukoncit|undo|session|plan)$/.exec(path);
     const history = /^\/([0-9a-fA-F-]{32,36})\/sessions$/.exec(path);
     const checklist = /^\/([0-9a-fA-F-]{32,36})\/checklist$/.exec(path);
     const tick = /^\/([0-9a-fA-F-]{32,36})\/checklist\/([0-9a-fA-F-]{32,36})$/.exec(path);
