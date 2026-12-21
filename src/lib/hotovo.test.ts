@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterHotovoClick, afterNaucenoClick, afterTaskDoneClick, applyAction, buildUndoSnapshot, canMarkHotovo, canMarkNauceno, canMarkTaskDone, nextHotovo } from "./hotovo";
+import { afterHotovoClick, afterNaucenoClick, afterFinishClick, afterTaskDoneClick, applyAction, buildUndoSnapshot, canMarkHotovo, canMarkNauceno, canMarkTaskDone, canFinishTopic, nextHotovo } from "./hotovo";
 import type { Hotovo } from "../types";
 
 const TODAY = "2026-10-26";
@@ -118,5 +118,26 @@ describe("úkol Hotovo (Fáze 9 B)", () => {
     const snap = buildUndoSnapshot({ id: "u1", hotovo: null, posledni: null, nauceno: null, stav: "Priming" }, afterTaskDoneClick().patch, "", 0);
     expect(snap.previous).toEqual({ hotovo: null, stav: "Priming" });
     expect(snap.written).toEqual({ hotovo: "měsíc", stav: "Stable" });
+  });
+});
+
+describe("Ukončit téma", () => {
+  const tema = { typ: "Téma" as const, hotovo: "2 dny" as const, nauceno: "2026-10-01", posledni: "2026-10-05" };
+
+  it("writes Hotovo = měsíc and Stav = Stable, nothing else", () => {
+    expect(applyAction("ukoncit", tema, TODAY)).toEqual({ patch: { hotovo: "měsíc", stav: "Stable" }, termin: null });
+    expect(applyAction("ukoncit", { hotovo: null, nauceno: null, posledni: null }, TODAY)?.patch).toEqual({ hotovo: "měsíc", stav: "Stable" });
+  });
+
+  it("only on an unfinished Téma, never on an úkol", () => {
+    expect(canFinishTopic(tema)).toBe(true);
+    expect(canFinishTopic({ ...tema, hotovo: "měsíc" })).toBe(false);
+    expect(canFinishTopic({ ...tema, typ: "Úkol" })).toBe(false);
+    expect(applyAction("ukoncit", { ...tema, hotovo: "měsíc" }, TODAY)).toBeNull();
+  });
+
+  it("undo puts back Hotovo and Stav", () => {
+    const snap = buildUndoSnapshot({ id: "t1", hotovo: "2 dny", posledni: "2026-10-05", nauceno: "2026-10-01", stav: "Retrieval" }, afterFinishClick().patch, "", 0);
+    expect(snap.previous).toEqual({ hotovo: "2 dny", stav: "Retrieval" });
   });
 });

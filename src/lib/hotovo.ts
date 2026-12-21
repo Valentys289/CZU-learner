@@ -91,11 +91,26 @@ export function afterTaskDoneClick(): ActionResult {
   return { patch: { hotovo: "měsíc", stav: STAV_STABLE }, termin: null };
 }
 
-/** `ukol`: the úkol Hotovo (POST /api/topics/{id}/ukol). */
-export type TopicAction = "hotovo" | "nauceno" | "ukol";
+/** Ukončit téma: a Téma that is not finished yet (any step, Neučeno too). Never an úkol. */
+export function canFinishTopic(t: ScheduleFields): boolean {
+  return !isTask(t) && t.hotovo !== "měsíc";
+}
+
+/**
+ * "Ukončit téma": the test is over, the topic is done for good. Same minimal write as
+ * the úkol Hotovo (Hotovo = měsíc + Stav = Stable), so it leaves Dnes, Učím nové and
+ * every retrieval count. Naučeno and Poslední stay, so undo puts the topic back as it was.
+ */
+export function afterFinishClick(): ActionResult {
+  return { patch: { hotovo: "měsíc", stav: STAV_STABLE }, termin: null };
+}
+
+/** `ukol`: the úkol Hotovo (POST /api/topics/{id}/ukol). `ukoncit`: Ukončit téma. */
+export type TopicAction = "hotovo" | "nauceno" | "ukol" | "ukoncit";
 
 export function applyAction(action: TopicAction, t: ScheduleFields, today: string): ActionResult | null {
   if (action === "ukol") return canMarkTaskDone(t) ? afterTaskDoneClick() : null;
+  if (action === "ukoncit") return canFinishTopic(t) ? afterFinishClick() : null;
   if (action === "hotovo") return canMarkHotovo(t) ? afterHotovoClick({ ...t, today }) : null;
   return canMarkNauceno(t) ? afterNaucenoClick({ today }) : null;
 }
